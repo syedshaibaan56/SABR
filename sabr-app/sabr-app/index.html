@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SABR</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap');
+
+:root{
+  --bg:#F5F6FE;--bg2:#ECEEFB;--panel:#FFFFFF;--panel-alt:#F2F3FC;--panel-line:#DEE1F3;
+  --accent:#6E7BF2;--accent-glow:#5561D9;--cyan:#0891B2;--pink:#DB2777;
+  --danger:#DC2626;--danger-dim:#991B1B;--text:#1E2142;--text-dim:#5B6280;--text-faint:#8A90AC;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden;}
+#app{max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;position:relative;background:var(--bg);overflow:hidden;}
+
+.bg-anim{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;}
+.bg-glow{position:absolute;border-radius:50%;filter:blur(70px);opacity:var(--glow-opacity,0.16);animation:drift 20s ease-in-out infinite;}
+.bg-glow.g1{width:300px;height:300px;background:var(--accent);top:-100px;left:-60px;}
+.bg-glow.g2{width:240px;height:240px;background:var(--pink);bottom:80px;right:-80px;animation-delay:5s;}
+.bg-glow.g3{width:220px;height:220px;background:var(--cyan);top:35%;left:65%;animation-delay:10s;}
+@keyframes drift{0%,100%{transform:translate(0,0) scale(1);}33%{transform:translate(20px,-30px) scale(1.1);}66%{transform:translate(-15px,20px) scale(0.95);}}
+.bubble{position:absolute;bottom:-40px;border-radius:50%;background:radial-gradient(circle at 35% 30%, rgba(110,123,242,0.22), rgba(110,123,242,0.03));animation:rise linear infinite;pointer-events:none;}
+@keyframes rise{0%{transform:translateY(0);opacity:0;}10%{opacity:0.5;}90%{opacity:0.3;}100%{transform:translateY(-780px);opacity:0;}}
+
+header,main,nav{position:relative;z-index:1;}
+header{padding:20px 20px 14px;display:flex;align-items:center;justify-content:space-between;}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:3px;color:var(--text);}
+.logo span{color:var(--accent-glow);}
+.header-right{display:flex;align-items:center;gap:8px;}
+.rate-chip{display:flex;align-items:center;gap:5px;background:var(--panel);border:1px solid var(--panel-line);padding:6px 12px;border-radius:100px;font-size:11px;font-weight:600;color:var(--rate-color,#B45309);box-shadow:0 2px 8px rgba(30,41,82,0.06);}
+.logout-btn{background:var(--panel);border:1px solid var(--panel-line);border-radius:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--text-faint);cursor:pointer;font-size:14px;}
+
+main{flex:1;padding:6px 20px 120px;}
+.view{display:none;animation:fadein .25s ease;}
+.view.active{display:block;}
+@keyframes fadein{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+/* habit chips */
+.habit-chip-row{display:flex;gap:8px;overflow-x:auto;padding:4px 0 14px;scrollbar-width:none;}
+.habit-chip-row::-webkit-scrollbar{display:none;}
+.habit-chip{
+  flex-shrink:0;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--panel-line);
+  padding:8px 14px;border-radius:100px;font-size:12px;font-weight:600;color:var(--text-dim);cursor:pointer;white-space:nowrap;
+}
+.habit-chip.sel{border-color:var(--accent-glow);background:var(--panel-alt);color:var(--text);box-shadow:0 0 12px rgba(139,150,247,0.2);}
+.habit-chip .hc-days{color:var(--text-faint);font-weight:500;}
+.habit-chip.sel .hc-days{color:var(--accent-glow);}
+.habit-chip.add{border-style:dashed;color:var(--text-faint);}
+
+.hero{text-align:center;padding:6px 0 6px;position:relative;}
+.orb-wrap{width:220px;height:220px;margin:0 auto 6px;position:relative;display:flex;align-items:center;justify-content:center;}
+.glass-orb{
+  width:190px;height:190px;border-radius:50%;position:relative;overflow:hidden;
+  animation:orbfloat 5s ease-in-out infinite, orbhue 14s linear infinite;
+  box-shadow:0 0 60px rgba(110,123,242,0.35), inset -18px -18px 36px rgba(0,0,0,0.4), inset 16px 16px 34px rgba(255,255,255,0.18);
+}
+.glass-orb::before{content:'';position:absolute;top:14%;left:18%;width:34%;height:22%;background:rgba(255,255,255,0.55);border-radius:50%;filter:blur(6px);}
+.glass-orb::after{content:'';position:absolute;bottom:-10%;right:-10%;width:60%;height:60%;background:radial-gradient(circle, rgba(0,0,0,0.35), transparent 70%);border-radius:50%;}
+@keyframes orbfloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+@keyframes orbhue{0%{filter:hue-rotate(0deg);}100%{filter:hue-rotate(360deg);}}
+
+.clean-label{font-size:13px;color:var(--text-dim);margin-top:8px;}
+.streak-days{font-family:'Inter',sans-serif;font-weight:800;font-size:38px;letter-spacing:-0.5px;margin-top:2px;}
+.streak-timer{display:inline-block;margin-top:10px;background:var(--panel);border:1px solid var(--panel-line);padding:7px 16px;border-radius:100px;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);}
+.tier-name{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:2px;margin-top:8px;}
+
+.quick-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:20px 0 18px;}
+.quick-btn{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:none;cursor:pointer;}
+.quick-ico{width:52px;height:52px;border-radius:50%;background:var(--panel);border:1px solid var(--panel-line);display:flex;align-items:center;justify-content:center;font-size:20px;transition:transform .12s ease;box-shadow:0 2px 8px rgba(30,41,82,0.07);}
+.quick-btn:active .quick-ico{transform:scale(0.92);}
+.quick-lbl{font-size:11px;color:var(--text-dim);}
+
+.progress-card{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:14px 16px;margin-bottom:12px;}
+.progress-top{display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-dim);margin-bottom:8px;}
+.progress-top b{color:var(--text);font-weight:600;}
+.progress-track{height:7px;background:var(--panel-line);border-radius:100px;overflow:hidden;}
+.progress-fill{height:100%;border-radius:100px;background:linear-gradient(90deg, var(--cyan), var(--accent));transition:width .6s ease;}
+
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;}
+.info-card{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:13px 14px;}
+.info-top{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-faint);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.4px;}
+.info-val{font-size:14px;font-weight:700;color:var(--text);}
+
+.panic-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:rgba(229,72,77,0.12);color:var(--danger);border:1.5px solid var(--danger);border-radius:100px;padding:16px;font-family:'Inter',sans-serif;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 0 24px rgba(229,72,77,0.15);transition:transform .15s ease;}
+.panic-cta:active{transform:scale(0.97);}
+
+.sec-title{font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);margin:22px 0 12px;}
+
+.panic-warn{text-align:center;padding:10px 0 0;}
+.panic-warn-headline{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:1px;color:var(--danger);line-height:1.2;margin:14px 0 6px;}
+.panic-warn-sub{font-size:12px;color:var(--text-faint);margin-bottom:18px;}
+.side-effects-title{font-size:12px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;margin:18px 0 10px;text-align:left;}
+.effect-row{display:flex;align-items:flex-start;gap:12px;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:12px 14px;margin-bottom:8px;text-align:left;}
+.effect-ico{font-size:18px;flex-shrink:0;}
+.effect-row b{display:block;font-size:13px;}
+.effect-row span{font-size:11.5px;color:var(--text-faint);}
+.panic-actions{margin-top:22px;display:flex;flex-direction:column;gap:10px;}
+.btn-ghost-danger{width:100%;padding:15px;border-radius:100px;background:none;border:1.5px solid var(--panel-line);color:var(--text-dim);font-weight:600;font-size:14px;cursor:pointer;}
+.btn-fill-danger{width:100%;padding:15px;border-radius:100px;border:none;background:linear-gradient(135deg, var(--danger), var(--danger-dim));color:#fff;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 20px rgba(229,72,77,0.35);}
+
+.breath-wrap{display:flex;flex-direction:column;align-items:center;padding:20px 0;}
+.breath-circle{width:180px;height:180px;border-radius:50%;border:2px solid var(--accent);background:radial-gradient(circle, rgba(110,123,242,0.28), rgba(110,123,242,0.02));display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:2px;color:var(--accent-glow);transition:transform 4s ease-in-out;box-shadow:0 0 40px rgba(110,123,242,0.2);}
+.breath-note{margin-top:16px;font-size:12px;color:var(--text-faint);text-align:center;}
+.tip-list{list-style:none;margin:20px 0;}
+.tip-list li{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--text-dim);margin-bottom:8px;display:flex;gap:10px;align-items:flex-start;}
+.tip-list li b{color:var(--text);}
+.back-link{background:none;border:none;color:var(--text-faint);font-size:13px;cursor:pointer;margin-bottom:6px;}
+
+.btn-row{display:flex;gap:10px;margin-top:10px;}
+.btn{flex:1;padding:15px;border-radius:14px;border:1px solid var(--panel-line);background:var(--panel);color:var(--text);font-family:'Inter',sans-serif;font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.2);transition:transform .12s ease;}
+.btn:active{transform:scale(0.96);}
+.btn-primary{background:linear-gradient(135deg, var(--accent), #5561D9);border-color:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(110,123,242,0.35);}
+.btn-danger{background:transparent;border-color:var(--danger);color:var(--danger);}
+.btn-sm{padding:8px 12px;font-size:12px;border-radius:10px;}
+
+.mood-row{display:flex;gap:8px;margin-bottom:12px;}
+.mood-btn{flex:1;padding:10px 0;text-align:center;border-radius:14px;border:1px solid var(--panel-line);background:var(--panel);font-size:22px;cursor:pointer;opacity:0.55;}
+.mood-btn.sel{opacity:1;border-color:var(--accent-glow);background:var(--panel-alt);box-shadow:0 0 0 2px rgba(139,150,247,0.25);}
+textarea{width:100%;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;color:var(--text);padding:12px;font-family:'Inter',sans-serif;font-size:13px;min-height:70px;resize:vertical;}
+.entry{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:12px 14px;margin-bottom:8px;}
+.entry-top{display:flex;justify-content:space-between;font-size:11px;color:var(--text-faint);margin-bottom:4px;}
+.entry-note{font-size:13px;color:var(--text-dim);}
+
+.rank-list{display:flex;flex-direction:column;gap:8px;}
+.rank-row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:12px 14px;opacity:0.4;cursor:pointer;transition:transform .12s ease;}
+.rank-row:active{transform:scale(0.98);}
+.rank-row.unlocked{opacity:1;border-color:#2A4A78;}
+.rank-row.current{border-color:var(--accent-glow);background:var(--panel-alt);box-shadow:0 0 16px rgba(139,150,247,0.15);}
+.rank-badge{width:38px;height:38px;border-radius:50%;background:var(--panel-line);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--text-faint);flex-shrink:0;}
+.rank-info b{display:block;font-size:14px;}
+.rank-info span{font-size:11px;color:var(--text-faint);}
+
+.rank-detail-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.rd-back{background:none;border:none;color:var(--text-faint);font-size:13px;cursor:pointer;}
+.rd-orb-wrap{width:220px;height:220px;margin:14px auto;display:flex;align-items:center;justify-content:center;position:relative;}
+.rd-status{display:inline-block;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:5px 12px;border-radius:100px;margin-top:8px;}
+.rd-arrows{display:flex;gap:10px;margin-top:22px;}
+.rd-arrows button:disabled{opacity:0.3;cursor:not-allowed;}
+.rd-name{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px;margin-top:8px;}
+.rd-sub{font-size:12px;color:var(--text-faint);margin-top:2px;}
+
+.battle-card{background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;margin-bottom:10px;overflow:hidden;}
+.battle-head{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;}
+.battle-ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
+.battle-title{flex:1;}
+.battle-title b{display:block;font-size:14px;}
+.battle-title span{font-size:11px;color:var(--text-faint);}
+.battle-chev{font-size:12px;color:var(--text-faint);transition:transform .2s ease;}
+.battle-card.open .battle-chev{transform:rotate(180deg);}
+.battle-body{max-height:0;overflow:hidden;transition:max-height .35s ease;padding:0 16px;}
+.battle-card.open .battle-body{max-height:520px;padding:0 16px 16px;}
+.battle-body ul{list-style:none;}
+.battle-body li{font-size:12.5px;color:var(--text-dim);padding:8px 0 8px 20px;border-top:1px solid var(--panel-line);position:relative;}
+.battle-body li:first-child{border-top:none;}
+.battle-body li::before{content:'';position:absolute;left:0;top:15px;width:6px;height:6px;border-radius:50%;background:var(--dot, var(--accent-glow));}
+.battle-cta-row{display:flex;align-items:center;gap:8px;margin-top:12px;}
+.battle-track-btn{flex:1;padding:11px;border-radius:12px;border:none;font-weight:700;font-size:12.5px;cursor:pointer;}
+.battle-status{font-size:11px;color:var(--text-faint);}
+
+nav{position:fixed;bottom:14px;left:14px;right:14px;max-width:452px;margin:0 auto;background:var(--panel);border:1px solid var(--panel-line);border-radius:100px;display:flex;padding:9px 8px;box-shadow:0 10px 30px rgba(0,0,0,0.4);z-index:20;}
+.nav-btn{flex:1;background:none;border:none;color:var(--text-faint);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:6px 0;border-radius:100px;}
+.nav-btn.active{color:var(--accent-glow);}
+.nav-ico{font-size:18px;}
+.nav-dot{width:4px;height:4px;border-radius:50%;background:transparent;margin-top:1px;}
+.nav-btn.active .nav-dot{background:var(--accent-glow);}
+
+.modal-bg{position:fixed;inset:0;background:rgba(4,8,20,0.75);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
+.modal-bg.show{display:flex;}
+.modal-card{background:var(--panel);border:1px solid var(--panel-line);border-radius:20px;padding:22px;max-width:360px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,0.4);}
+.modal-card h3{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1px;margin-bottom:8px;color:var(--text);}
+.modal-card p{font-size:13px;color:var(--text-dim);margin-bottom:16px;line-height:1.5;}
+.more-menu-item{display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--panel-line);cursor:pointer;font-size:14px;font-weight:500;}
+.more-menu-item:last-child{border-bottom:none;}
+
+.auth-screen{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;}
+.auth-card{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--panel-line);border-radius:22px;padding:30px 26px;box-shadow:0 16px 50px rgba(0,0,0,0.4);}
+.auth-logo{font-family:'Bebas Neue',sans-serif;font-size:30px;letter-spacing:3px;text-align:center;margin-bottom:4px;}
+.auth-logo span{color:var(--accent-glow);}
+.auth-sub{text-align:center;font-size:12px;color:var(--text-faint);margin-bottom:24px;}
+.auth-tabs{display:flex;gap:8px;margin-bottom:20px;background:var(--panel-alt);border-radius:12px;padding:4px;}
+.auth-tab{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:12px;font-weight:600;letter-spacing:0.5px;text-transform:uppercase;color:var(--text-faint);cursor:pointer;}
+.auth-tab.active{background:var(--accent);color:#fff;}
+.auth-field{margin-bottom:12px;}
+.auth-field label{font-size:11px;color:var(--text-faint);display:block;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;}
+.auth-field input{width:100%;background:var(--bg2);border:1px solid var(--panel-line);border-radius:12px;padding:12px 14px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;}
+.auth-field input:focus{outline:none;border-color:var(--accent-glow);}
+.auth-error{font-size:12px;color:var(--danger);margin-bottom:10px;min-height:16px;}
+.auth-submit{width:100%;padding:14px;border-radius:14px;border:none;background:linear-gradient(135deg, var(--accent), #5561D9);color:#fff;font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:2px;cursor:pointer;margin-top:6px;box-shadow:0 4px 14px rgba(110,123,242,0.35);}
+.chat-fab{
+  position:fixed;bottom:88px;right:20px;max-width:480px;margin:0 auto;
+  width:56px;height:56px;border-radius:50%;
+  background:linear-gradient(135deg, var(--accent), var(--pink));
+  border:none;box-shadow:0 8px 24px rgba(110,123,242,0.45);
+  display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;
+  z-index:25;transition:transform .15s ease;
+}
+.chat-fab:active{transform:scale(0.92);}
+
+.chat-view-wrap{display:flex;flex-direction:column;height:calc(100vh - 20px);position:fixed;inset:0;z-index:60;background:var(--bg);max-width:480px;margin:0 auto;}
+.chat-header{padding:18px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--panel-line);}
+.chat-header-ico{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg, var(--accent), var(--pink));display:flex;align-items:center;justify-content:center;font-size:18px;}
+.chat-header b{font-size:15px;display:block;}
+.chat-header span{font-size:11px;color:var(--text-faint);}
+.chat-back{background:none;border:none;color:var(--text-faint);font-size:20px;cursor:pointer;margin-right:2px;}
+.chat-messages{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px;}
+.chat-bubble{max-width:82%;padding:11px 14px;border-radius:16px;font-size:13.5px;line-height:1.5;}
+.chat-bubble.user{align-self:flex-end;background:linear-gradient(135deg, var(--accent), #5561D9);color:#fff;border-bottom-right-radius:4px;}
+.chat-bubble.assistant{align-self:flex-start;background:var(--panel);border:1px solid var(--panel-line);color:var(--text);border-bottom-left-radius:4px;white-space:pre-wrap;}
+.chat-bubble.typing{align-self:flex-start;background:var(--panel);border:1px solid var(--panel-line);padding:13px 16px;}
+.typing-dots{display:flex;gap:4px;}
+.typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--text-faint);animation:tdot 1.2s infinite ease-in-out;}
+.typing-dots span:nth-child(2){animation-delay:0.2s;}
+.typing-dots span:nth-child(3){animation-delay:0.4s;}
+@keyframes tdot{0%,60%,100%{opacity:0.3;transform:translateY(0);}30%{opacity:1;transform:translateY(-3px);}}
+.chat-input-row{display:flex;gap:8px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--panel-line);}
+.chat-input-row textarea{flex:1;min-height:44px;max-height:100px;resize:none;background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;padding:11px 14px;color:var(--text);font-family:'Inter',sans-serif;font-size:13.5px;}
+.chat-send-btn{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg, var(--accent), #5561D9);border:none;color:#fff;font-size:16px;cursor:pointer;flex-shrink:0;}
+.chat-send-btn:disabled{opacity:0.5;cursor:not-allowed;}
+.chat-suggest-row{display:flex;gap:8px;overflow-x:auto;padding:0 20px 14px;scrollbar-width:none;}
+.chat-suggest-row::-webkit-scrollbar{display:none;}
+.chat-suggest{flex-shrink:0;background:var(--panel);border:1px solid var(--panel-line);border-radius:100px;padding:8px 14px;font-size:12px;color:var(--text-dim);cursor:pointer;white-space:nowrap;}
+
+/* onboarding */
+.onboard-screen{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;flex-direction:column;padding:0;}
+.onboard-inner{max-width:480px;margin:0 auto;width:100%;flex:1;display:flex;flex-direction:column;padding:28px 24px 24px;position:relative;overflow-y:auto;}
+.onboard-steps{display:flex;gap:6px;margin-bottom:26px;}
+.onboard-steps span{flex:1;height:3px;border-radius:100px;background:var(--panel-line);}
+.onboard-steps span.done{background:var(--accent-glow);}
+.onboard-eyebrow{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent-glow);font-weight:700;margin-bottom:8px;}
+.onboard-h1{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:1px;line-height:1.15;margin-bottom:8px;}
+.onboard-sub{font-size:13px;color:var(--text-faint);margin-bottom:26px;line-height:1.5;}
+.onboard-field{margin-bottom:14px;}
+.onboard-field label{font-size:11px;color:var(--text-faint);display:block;margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;}
+.onboard-field input{width:100%;background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;padding:13px 14px;color:var(--text);font-size:14px;font-family:'Inter',sans-serif;}
+.onboard-field input:focus{outline:none;border-color:var(--accent-glow);}
+.onboard-row2{display:flex;gap:10px;}
+.onboard-row2 .onboard-field{flex:1;}
+.onboard-error{font-size:12px;color:var(--danger);margin-bottom:8px;min-height:16px;}
+.onboard-foot{margin-top:auto;padding-top:18px;display:flex;gap:10px;}
+.onboard-skip{background:none;border:none;color:var(--text-faint);font-size:12.5px;cursor:pointer;text-align:center;margin-top:14px;}
+
+.habit-pick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.habit-pick-card{background:var(--panel);border:1.5px solid var(--panel-line);border-radius:16px;padding:16px 12px;text-align:center;cursor:pointer;transition:transform .12s ease;}
+.habit-pick-card:active{transform:scale(0.96);}
+.habit-pick-card.sel{border-color:var(--accent-glow);background:var(--panel-alt);box-shadow:0 0 16px rgba(139,150,247,0.2);}
+.habit-pick-ico{font-size:28px;margin-bottom:8px;}
+.habit-pick-name{font-size:12.5px;font-weight:600;}
+
+.plan-card{background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;padding:16px;margin-bottom:10px;}
+.plan-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.plan-card-ico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.plan-card-head b{font-size:14px;}
+.plan-steps{list-style:none;}
+.plan-steps li{display:flex;gap:10px;font-size:12.5px;color:var(--text-dim);padding:9px 0;border-top:1px solid var(--panel-line);}
+.plan-steps li:first-child{border-top:none;}
+.plan-steps li .plan-num{flex-shrink:0;width:20px;height:20px;border-radius:50%;background:var(--panel-alt);color:var(--accent-glow);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+
+/* settings */
+.profile-card{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;padding:16px;margin-bottom:18px;}
+.profile-avatar{width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg, var(--accent), var(--pink));display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:20px;color:#fff;flex-shrink:0;}
+.profile-meta{flex:1;min-width:0;}
+.profile-meta b{display:block;font-size:15.5px;}
+.profile-meta span{font-size:11.5px;color:var(--text-faint);}
+.profile-edit-btn{background:var(--panel-alt);border:1px solid var(--panel-line);border-radius:10px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--text-dim);cursor:pointer;flex-shrink:0;font-size:13px;}
+
+.theme-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px;}
+.theme-swatch{width:34px;aspect-ratio:1;border-radius:10px;cursor:pointer;position:relative;border:2px solid transparent;display:flex;align-items:center;justify-content:center;margin:0 auto;}
+.theme-swatch.sel{border-color:var(--text);}
+.theme-swatch.sel::after{content:'✓';color:#fff;font-size:12px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,0.5);}
+.theme-name{font-size:9.5px;color:var(--text-faint);text-align:center;margin-top:4px;}
+
+.appearance-row{display:flex;gap:10px;margin-bottom:8px;}
+.appearance-opt{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--panel-line);border-radius:16px;padding:16px 10px;cursor:pointer;transition:transform .12s ease;}
+.appearance-opt:active{transform:scale(0.97);}
+.appearance-opt.sel{border-color:var(--accent-glow);background:var(--panel-alt);box-shadow:0 0 16px rgba(139,150,247,0.15);}
+.appearance-swatch{width:100%;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 8px;}
+.appearance-swatch span{display:block;height:8px;border-radius:100px;}
+.appearance-opt-label{font-size:12px;font-weight:600;}
+
+.settings-stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;}
+.settings-stat{background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:12px 8px;text-align:center;}
+.settings-stat b{display:block;font-size:18px;font-weight:800;color:var(--accent-glow);}
+.settings-stat span{font-size:10px;color:var(--text-faint);text-transform:uppercase;letter-spacing:0.4px;}
+
+.exercise-row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--panel-line);border-radius:14px;padding:13px 14px;margin-bottom:8px;cursor:pointer;transition:transform .12s ease;}
+.exercise-row:active{transform:scale(0.98);}
+.exercise-ico{width:38px;height:38px;border-radius:11px;background:var(--panel-alt);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+.exercise-info{flex:1;min-width:0;}
+.exercise-info b{display:block;font-size:13px;}
+.exercise-info span{font-size:11px;color:var(--text-faint);}
+.exercise-arrow{color:var(--text-faint);font-size:13px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="auth-screen" id="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">SABR<span>.</span></div>
+      <div class="auth-sub">your streaks, saved to your account</div>
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tab-signup" onclick="switchAuthTab('signup')">Sign up</div>
+        <div class="auth-tab" id="tab-login" onclick="switchAuthTab('login')">Log in</div>
+      </div>
+      <div id="auth-form-signup">
+        <div class="auth-field"><label>Username</label><input type="text" id="signup-username" placeholder="choose a username" autocomplete="off"></div>
+        <div class="auth-field"><label>Passcode</label><input type="password" id="signup-passcode" placeholder="4+ characters" autocomplete="off"></div>
+        <div class="auth-error" id="signup-error"></div>
+        <button class="auth-submit" onclick="doSignup()">Create account</button>
+      </div>
+      <div id="auth-form-login" style="display:none;">
+        <div class="auth-field"><label>Username</label><input type="text" id="login-username" placeholder="your username" autocomplete="off"></div>
+        <div class="auth-field"><label>Passcode</label><input type="password" id="login-passcode" placeholder="your passcode" autocomplete="off"></div>
+        <div class="auth-error" id="login-error"></div>
+        <button class="auth-submit" onclick="doLogin()">Log in</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="onboard-screen" id="onboard-screen" style="display:none;">
+    <div class="onboard-inner">
+      <div class="onboard-steps"><span id="ob-dot-1"></span><span id="ob-dot-2"></span><span id="ob-dot-3"></span></div>
+
+      <div id="ob-step-profile">
+        <div class="onboard-eyebrow">Step 1 of 3</div>
+        <div class="onboard-h1">Let's set you up.</div>
+        <div class="onboard-sub">Just the basics — this helps personalize your plan and your milestones.</div>
+        <div class="onboard-field"><label>Name</label><input type="text" id="ob-name" placeholder="what should we call you?"></div>
+        <div class="onboard-row2">
+          <div class="onboard-field"><label>Age</label><input type="number" id="ob-age" placeholder="age" min="10" max="120"></div>
+          <div class="onboard-field"><label>Birthday</label><input type="date" id="ob-bday"></div>
+        </div>
+        <div class="onboard-error" id="ob-profile-error"></div>
+        <div class="onboard-foot">
+          <button class="btn btn-primary" style="width:100%;" onclick="obNextFromProfile()">Continue</button>
+        </div>
+      </div>
+
+      <div id="ob-step-habit" style="display:none;">
+        <div class="onboard-eyebrow">Step 2 of 3</div>
+        <div class="onboard-h1">What are we quitting?</div>
+        <div class="onboard-sub">Pick the habit you want to break. You can add more later from Battles.</div>
+        <div class="habit-pick-grid" id="ob-habit-grid"></div>
+        <div class="onboard-error" id="ob-habit-error"></div>
+        <div class="onboard-foot">
+          <button class="btn" onclick="obBackToProfile()">‹ Back</button>
+          <button class="btn btn-primary" onclick="obNextFromHabit()">Continue</button>
+        </div>
+      </div>
+
+      <div id="ob-step-plan" style="display:none;">
+        <div class="onboard-eyebrow">Step 3 of 3</div>
+        <div class="onboard-h1" id="ob-plan-title">Your plan</div>
+        <div class="onboard-sub" id="ob-plan-sub">Built specifically for this habit — five moves to make it stick.</div>
+        <div class="plan-card">
+          <div class="plan-card-head"><div class="plan-card-ico" id="ob-plan-ico">—</div><b id="ob-plan-name">—</b></div>
+          <ul class="plan-steps" id="ob-plan-steps"></ul>
+        </div>
+        <div class="onboard-foot">
+          <button class="btn" onclick="obBackToHabit()">‹ Back</button>
+          <button class="btn btn-primary" onclick="obFinish()">Start my streak</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-anim" id="bg-anim">
+    <div class="bg-glow g1"></div><div class="bg-glow g2"></div><div class="bg-glow g3"></div>
+  </div>
+
+  <header>
+    <div class="logo">SABR<span>.</span></div>
+    <div class="header-right">
+      <div class="rate-chip">★ Rate</div>
+      <button class="logout-btn" onclick="logout()" aria-label="Log out">⎋</button>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="view active" id="view-dashboard">
+      <div class="habit-chip-row" id="habit-chip-row"></div>
+
+      <div class="hero">
+        <div class="orb-wrap"><div class="glass-orb" id="glass-orb"></div></div>
+        <div class="clean-label" id="clean-label">You've been clean for:</div>
+        <div class="streak-days" id="streak-num">0 days</div>
+        <div class="streak-timer" id="streak-timer">0h 00m 00s</div>
+        <div class="tier-name" id="tier-name"></div>
+      </div>
+
+      <div class="quick-row">
+        <button class="quick-btn" onclick="openModal('pledge')"><div class="quick-ico">🤝</div><div class="quick-lbl">Pledge</div></button>
+        <button class="quick-btn" onclick="openBreathe('meditate')"><div class="quick-ico">🧘</div><div class="quick-lbl">Meditate</div></button>
+        <button class="quick-btn" onclick="openModal('relapse')"><div class="quick-ico">↺</div><div class="quick-lbl">Reset</div></button>
+        <button class="quick-btn" onclick="openModal('more')"><div class="quick-ico">⋯</div><div class="quick-lbl">More</div></button>
+      </div>
+
+      <div class="progress-card">
+        <div class="progress-top"><span id="progress-label">Progress</span><b id="rewire-pct">0%</b></div>
+        <div class="progress-track"><div class="progress-fill" id="rewire-fill" style="width:0%"></div></div>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <div class="info-top">✓ On track to reach</div>
+          <div class="info-val" id="info-next-rank">—</div>
+          <div class="info-top" style="margin-top:6px;margin-bottom:0;" id="info-next-date">by —</div>
+        </div>
+        <div class="info-card">
+          <div class="info-top">🛡 Urges beaten</div>
+          <div class="info-val" id="info-saves">0</div>
+          <div class="info-top" style="margin-top:6px;margin-bottom:0;">since you started</div>
+        </div>
+      </div>
+
+      <button class="panic-cta" onclick="onPanicClick()">⚠ Panic Button</button>
+    </section>
+
+    <section class="view" id="view-panic">
+      <div class="panic-warn">
+        <div style="font-size:32px;">⚠️</div>
+        <div class="panic-warn-headline" id="panic-headline">You made a promise to yourself.</div>
+        <div class="panic-warn-sub">Read this before you decide anything.</div>
+      </div>
+      <div class="side-effects-title">What giving in actually costs</div>
+      <div id="panic-effects"></div>
+      <div class="panic-actions">
+        <button class="btn-ghost-danger" onclick="openBreathe('urge')">I'm tempted right now</button>
+        <button class="btn-fill-danger" onclick="openModal('relapse')">I gave in</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-breathe">
+      <button class="back-link" onclick="closeBreathe()">‹ Back</button>
+      <div class="sec-title" id="breathe-title" style="margin-top:0;">Ride it out</div>
+      <div class="breath-wrap">
+        <div class="breath-circle" id="breath-circle">BREATHE</div>
+        <div class="breath-note" id="breathe-note">Follow the circle. Urges peak and fall in under 3 minutes — you just have to outlast it.</div>
+      </div>
+      <ul class="tip-list" id="breathe-tips">
+        <li><b>Leave the room.</b> Change your physical environment right now.</li>
+        <li><b>Cold water.</b> Splash your face or hold ice — it interrupts the loop.</li>
+        <li><b>20 pushups.</b> Physically burn the energy off.</li>
+        <li><b>Name it.</b> Say out loud: "this is an urge, it will pass."</li>
+        <li><b>Text someone.</b> Accountability breaks the spiral faster than willpower alone.</li>
+      </ul>
+      <div class="btn-row" id="breathe-actions">
+        <button class="btn btn-primary" onclick="logSave()">I held on</button>
+        <button class="btn btn-danger" onclick="openModal('relapse')">I gave in</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-journal">
+      <div class="sec-title" style="margin-top:0;">Check in</div>
+      <div class="mood-row" id="mood-row">
+        <button class="mood-btn" data-mood="1">😖</button>
+        <button class="mood-btn" data-mood="2">😕</button>
+        <button class="mood-btn" data-mood="3">😐</button>
+        <button class="mood-btn" data-mood="4">🙂</button>
+        <button class="mood-btn" data-mood="5">😤</button>
+      </div>
+      <textarea id="journal-note" placeholder="What's on your mind today? Triggers, wins, anything."></textarea>
+      <button class="btn btn-primary" style="width:100%;margin-top:10px;" onclick="saveJournal()">Save entry</button>
+      <div class="sec-title">History</div>
+      <div id="journal-list"></div>
+    </section>
+
+    <section class="view" id="view-ranks">
+      <div class="sec-title" style="margin-top:0;">Growth stages</div>
+      <div style="font-size:12px;color:var(--text-faint);margin-bottom:14px;" id="ranks-sub">tap any stage to preview it</div>
+      <div class="rank-list" id="rank-list"></div>
+    </section>
+
+    <section class="view" id="view-rank-detail">
+      <div class="rank-detail-nav"><button class="rd-back" onclick="showView('ranks')">‹ Back to stages</button></div>
+      <div class="hero">
+        <div class="rd-orb-wrap"><div class="glass-orb" id="detail-orb" style="width:180px;height:180px;"></div></div>
+        <div class="rd-name" id="detail-name">SEED</div>
+        <div class="rd-sub" id="detail-sub">just planted</div>
+        <div class="rd-status" id="detail-status">locked</div>
+      </div>
+      <div class="rd-arrows">
+        <button class="btn" id="rd-prev" onclick="detailPrev()">‹ Previous</button>
+        <button class="btn" id="rd-next" onclick="detailNext()">Next ›</button>
+      </div>
+    </section>
+
+    <section class="view" id="view-battles">
+      <div class="sec-title" style="margin-top:0;">Other battles</div>
+      <div style="font-size:12px;color:var(--text-faint);margin-bottom:14px;">pick a fight, track it like the main one</div>
+      <div class="battle-list" id="battle-list"></div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="sec-title" style="margin-top:0;">Settings</div>
+
+      <div class="profile-card">
+        <div class="profile-avatar" id="settings-avatar">—</div>
+        <div class="profile-meta">
+          <b id="settings-name">—</b>
+          <span id="settings-meta">—</span>
+        </div>
+        <button class="profile-edit-btn" onclick="openProfileEdit()" aria-label="Edit profile">✎</button>
+      </div>
+
+      <div class="settings-stat-grid" id="settings-stat-grid"></div>
+
+      <div class="sec-title" style="margin-top:6px;">Theme</div>
+      <div class="theme-grid" id="theme-grid"></div>
+
+      <div class="sec-title">Exercises</div>
+      <div id="exercise-list"></div>
+
+      <div class="sec-title">Appearance</div>
+      <div class="appearance-row" id="appearance-row"></div>
+    </section>
+
+  </main>
+
+  <nav>
+    <button class="nav-btn active" data-view="dashboard" onclick="showView('dashboard')"><span class="nav-ico">◆</span><span class="nav-dot"></span></button>
+    <button class="nav-btn" data-view="journal" onclick="showView('journal')"><span class="nav-ico">✎</span><span class="nav-dot"></span></button>
+    <button class="nav-btn" data-view="ranks" onclick="showView('ranks')"><span class="nav-ico">▲</span><span class="nav-dot"></span></button>
+    <button class="nav-btn" data-view="battles" onclick="showView('battles')"><span class="nav-ico">⚔</span><span class="nav-dot"></span></button>
+    <button class="nav-btn" data-view="settings" onclick="showView('settings')"><span class="nav-ico">⚙</span><span class="nav-dot"></span></button>
+  </nav>
+
+  <div class="modal-bg" id="modal-relapse">
+    <div class="modal-card">
+      <h3>Log a reset</h3>
+      <p id="relapse-modal-text">Giving in isn't the end of the run — it's data. Your streak resets, but your longest streak and history stay. Want to jot down what led to it?</p>
+      <textarea id="relapse-note" placeholder="Optional: what happened, what triggered it"></textarea>
+      <div class="btn-row">
+        <button class="btn" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-danger" onclick="confirmRelapse()">Confirm reset</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-pledge">
+    <div class="modal-card">
+      <h3>Renew your pledge</h3>
+      <p id="pledge-modal-text">"I'm doing this for myself, not out of shame. Today I choose to stay clean. If an urge hits, I'll use the tools, not fight it alone."</p>
+      <div class="btn-row">
+        <button class="btn" onclick="closeModal()">Not now</button>
+        <button class="btn btn-primary" onclick="confirmPledge()">I pledge</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-profile">
+    <div class="modal-card">
+      <h3>Edit profile</h3>
+      <div class="auth-field"><label>Name</label><input type="text" id="profile-edit-name" placeholder="your name"></div>
+      <div class="onboard-row2">
+        <div class="auth-field"><label>Age</label><input type="number" id="profile-edit-age" placeholder="age" min="10" max="120"></div>
+        <div class="auth-field"><label>Birthday</label><input type="date" id="profile-edit-bday"></div>
+      </div>
+      <div class="onboard-error" id="profile-edit-error"></div>
+      <div class="btn-row">
+        <button class="btn" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveProfileEdit()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-more">
+    <div class="modal-card">
+      <h3>More</h3>
+      <div class="more-menu-item" onclick="closeModal(); showView('journal');">✎ Journal</div>
+      <div class="more-menu-item" onclick="closeModal(); showView('ranks');">▲ Growth stages</div>
+      <div class="more-menu-item" onclick="closeModal(); showView('battles');">⚔ Other battles</div>
+      <div class="more-menu-item" onclick="closeModal(); logout();">⎋ Log out</div>
+      <button class="btn" style="width:100%;margin-top:14px;" onclick="closeModal()">Close</button>
+    </div>
+  </div>
+
+</div>
+
+<button class="chat-fab" id="chat-fab" onclick="openChat()">💬</button>
+
+<div class="chat-view-wrap" id="chat-view" style="display:none;">
+  <div class="chat-header">
+    <button class="chat-back" onclick="closeChat()">‹</button>
+    <div class="chat-header-ico">✦</div>
+    <div><b>Coach</b><span id="chat-context-label">here for whatever you need</span></div>
+  </div>
+  <div class="chat-messages" id="chat-messages"></div>
+  <div class="chat-suggest-row" id="chat-suggest-row"></div>
+  <div class="chat-input-row">
+    <textarea id="chat-input" placeholder="Ask anything..." onkeydown="handleChatKey(event)"></textarea>
+    <button class="chat-send-btn" id="chat-send-btn" onclick="sendChatMessage()">➤</button>
+  </div>
+</div>
+
+<script>
+const RANKS = [
+  {min:0,   name:"Seed",      sub:"just planted",       color:"#94A3B8", from:"#CBD5E1", to:"#64748B"},
+  {min:3,   name:"Sprout",    sub:"breaking through",   color:"#4ADE80", from:"#86EFAC", to:"#16A34A"},
+  {min:7,   name:"Bud",       sub:"holding form",       color:"#A3E635", from:"#D9F99D", to:"#65A30D"},
+  {min:14,  name:"Bloom",     sub:"opening up",         color:"#F472B6", from:"#FBCFE8", to:"#DB2777"},
+  {min:30,  name:"Current",   sub:"finding flow",       color:"#22D3EE", from:"#A5F3FC", to:"#0891B2"},
+  {min:60,  name:"Depth",     sub:"pressure withstood", color:"#3B82F6", from:"#93C5FD", to:"#1D4ED8"},
+  {min:90,  name:"Sapphire",  sub:"clarity set in",     color:"#6366F1", from:"#A5B4FC", to:"#4338CA"},
+  {min:180, name:"Prism",     sub:"light bends for you", color:"#A78BFA", from:"#DDD6FE", to:"#7C3AED"},
+  {min:365, name:"Eternal",   sub:"fully formed",       color:"#FBBF24", from:"#FEF3C7", to:"#F59E0B"}
+];
+const GENERIC_TIERS = ["New Start","Warming Up","Getting Real","Locked In","One Month","Two Months","Quarter Strong","Half Year","One Year+"];
+
+const QUOTES = [
+  "Every calm day is a wave you chose not to ride.","You're not being deprived. You're being rebuilt.",
+  "The urge is loud. It is also temporary. You are not.","Discipline is just self-respect in motion.",
+  "Nobody sees the rep that didn't happen. You will feel it.","The version of you on day 90 is built entirely out of days like today.",
+  "Still water runs deep — and you're getting deeper every day.","You don't need more motivation. You need thirty more seconds.",
+  "Every 'no' today is a 'yes' to who you're becoming.","Pressure either breaks you or turns you into something clearer. You choose.",
+  "The craving is a wave. Waves crash and go quiet. Just float.","You've survived every urge you've ever had. Your track record is undefeated.",
+  "Small consistent choices are the only kind that compound.","This feeling is data, not a command.",
+  "Calm isn't the absence of urges. It's what's left after you stop obeying them."
+];
+
+const HABITS = {
+  nofap: {
+    id:'nofap', name:'Porn & fapping', shortName:'Porn-free', ico:'🫧', freeLabel:'clean', promiseVerb:'relapse', generic:false,
+    pledgeText:"I'm doing this for myself, not out of shame. Today I choose to stay clean. If an urge hits, I'll use the tools, not fight it alone.",
+    risks:[
+      {ico:'💔', title:'Relationship issues', desc:'Decreased intimacy and trust with a partner.'},
+      {ico:'🌫', title:'Desensitization', desc:'Needing more extreme content for the same effect.'},
+      {ico:'🔄', title:'Back to day zero', desc:"Every rep you've built resets, not your worth — just the counter."},
+      {ico:'🚪', title:'Social isolation', desc:'The shame spiral tends to pull you away from people, not closer.'}
+    ],
+    rules:["Set a clear reason why you're quitting and write it down somewhere visible.","Block access at the network/device level — don't rely on willpower alone.","Identify your top triggers (boredom, stress, late night scrolling) and plan for them.","Replace the ritual — same time slot, different activity.","Tell one person. Accountability outperforms secrecy every time."]
+  },
+  cigarettes: {
+    id:'cigarettes', name:'Cigarettes', shortName:'Cig-free', ico:'🚬', color:'#F87171', from:'#FCA5A5', to:'#B91C1C', freeLabel:'cigarette-free', promiseVerb:'smoke again', generic:true,
+    pledgeText:"I'm choosing my lungs and my future over a habit that was never really relaxing me. Today I stay cigarette-free.",
+    risks:[
+      {ico:'🫁', title:'Lung damage', desc:'Shortness of breath and reduced lung capacity creep back in fast.'},
+      {ico:'🔁', title:'Dependence resets', desc:'One cigarette restarts the nicotine cycle from scratch.'},
+      {ico:'💸', title:'Money burned', desc:'Literally — track what a pack costs you weekly.'},
+      {ico:'👃', title:'The smell lingers', desc:'On clothes, breath, and in rooms — it affects people around you too.'}
+    ],
+    rules:["Pick a quit date in the next 7 days and commit out loud to someone.","Clear out lighters, ashtrays, and spare packs from your space today.","Map your top 3 triggers (coffee, stress, after meals) and plan a swap for each.","When a craving hits, run the 4 Ds: Delay, Deep breathe, Drink water, Do something else.","Track the money saved daily — let the number become its own reward."]
+  },
+  alcohol: {
+    id:'alcohol', name:'Alcohol', shortName:'Alcohol-free', ico:'🍺', color:'#FBBF24', from:'#FDE68A', to:'#B45309', freeLabel:'alcohol-free', promiseVerb:'drink again', generic:true,
+    pledgeText:"I stay clear-headed today. Not because I have to, but because I like who I am without it.",
+    risks:[
+      {ico:'🫀', title:'Health strain', desc:'Liver and long-term health effects compound with every relapse.'},
+      {ico:'🧠', title:'Impaired judgment', desc:'One drink lowers the guardrails for the next decision.'},
+      {ico:'💔', title:'Strained relationships', desc:'Drinking patterns quietly erode trust over time.'},
+      {ico:'😴', title:'The next-day crash', desc:'Sleep and mood take a hit that outlasts the night itself.'}
+    ],
+    rules:["Tell 2-3 people close to you so you have real accountability.","Remove alcohol from your home and avoid buying 'just in case.'","Plan your non-alcoholic order before you're at the bar or party.","Avoid your top trigger venues or people for the first 30 days.","If you drink heavily or daily, talk to a doctor before stopping — sudden withdrawal can be medically risky."]
+  },
+  vaping: {
+    id:'vaping', name:'Vaping', shortName:'Vape-free', ico:'💨', color:'#60A5FA', from:'#93C5FD', to:'#1D4ED8', freeLabel:'vape-free', promiseVerb:'vape again', generic:true,
+    pledgeText:"My lungs over the cloud. Today I stay vape-free.",
+    risks:[
+      {ico:'🫁', title:'Lung irritation', desc:'Coughing fits and chest tightness return quickly.'},
+      {ico:'🔁', title:'Dependence resets', desc:'Nicotine tolerance rebuilds from a single session.'},
+      {ico:'💸', title:'Cost adds up', desc:'Pods and devices are a quiet ongoing expense.'},
+      {ico:'😮‍💨', title:'Breathlessness', desc:'Even light exercise starts to feel harder.'}
+    ],
+    rules:["Set a quit date and physically bin the device and pods.","Identify when you reach for it most (boredom, anxiety, social) and pre-plan an alternative.","Keep your hands busy — a pen, a stress ball, anything with a similar motion.","Ride out cravings for 5 minutes; they peak and fade faster than you think.","Reward every smoke-free week with something small and real."]
+  },
+  social: {
+    id:'social', name:'Social media', shortName:'Off socials', ico:'📱', color:'#818CF8', from:'#A5B4FC', to:'#4338CA', freeLabel:'off social media', promiseVerb:'go back to mindless scrolling', generic:true,
+    pledgeText:"My attention is worth more than a feed designed to take it. Today I stay off the scroll.",
+    risks:[
+      {ico:'⏳', title:'Lost hours', desc:"Time you won't get back, gone to a feed you won't remember."},
+      {ico:'📉', title:'Comparison spiral', desc:'Mood dips are strongly linked to passive scrolling.'},
+      {ico:'😴', title:'Worse sleep', desc:'Late-night scrolling delays and disrupts sleep quality.'},
+      {ico:'🎯', title:'Attention erosion', desc:'Focus gets harder to sustain the more you feed the habit.'}
+    ],
+    rules:["Delete the worst offender apps or move them off your home screen.","Set a hard app timer and don't extend it when it hits zero.","No phone in the first and last 30 minutes of your day.","Replace scroll time with one specific activity — walk, read, call a friend.","Check your weekly screen time report and let the trend hold you accountable."]
+  },
+  junkfood: {
+    id:'junkfood', name:'Junk food & sugar', shortName:'Clean eating', ico:'🍔', color:'#FB923C', from:'#FDBA74', to:'#C2410C', freeLabel:'off junk food', promiseVerb:'binge again', generic:true,
+    pledgeText:"I'm fueling my body, not just feeding a craving. Today I choose real food.",
+    risks:[
+      {ico:'📉', title:'Energy crashes', desc:'Blood sugar spikes are always followed by a crash.'},
+      {ico:'⚖️', title:'Goals slide back', desc:'Progress on health goals reverses faster than it builds.'},
+      {ico:'🔁', title:'Cravings intensify', desc:'The more sugar you eat, the more your body wants.'},
+      {ico:'😔', title:'Mood dip', desc:'The high fades fast and often leaves mood lower than before.'}
+    ],
+    rules:["Don't keep trigger foods in the house — you can't eat what isn't there.","Plan meals ahead so you're never deciding while hungry.","Allow one planned treat a week instead of full restriction to avoid binge cycles.","Drink water first — thirst often masquerades as a craving.","Eat protein and fiber early in the day to blunt sugar cravings later."]
+  },
+  gambling: {
+    id:'gambling', name:'Gambling', shortName:'Gamble-free', ico:'🎰', color:'#4ADE80', from:'#86EFAC', to:'#15803D', freeLabel:'gambling-free', promiseVerb:'gamble again', generic:true,
+    pledgeText:"The house always wins eventually. Today I keep my money and my peace of mind.",
+    risks:[
+      {ico:'💸', title:'Losses compound', desc:'Financial damage rarely stays contained to one session.'},
+      {ico:'🔁', title:'Chasing losses', desc:'The urge to "win it back" digs the hole deeper.'},
+      {ico:'🤝', title:'Trust erodes', desc:'Money borrowed under pressure strains real relationships.'},
+      {ico:'📉', title:'The high fades', desc:'The debt and the damage tend to outlast the rush.'}
+    ],
+    rules:["Use self-exclusion tools to block betting apps and sites at the platform level.","Hand card/account control to someone you trust, even temporarily.","Never chase a loss — that single rule prevents most damage.","When the urge hits, call or text someone instead of isolating with it.","Consider a support group or helpline — this one is genuinely hard to do alone."]
+  }
+};
+const BATTLE_IDS = ['cigarettes','alcohol','vaping','social','junkfood','gambling'];
+
+const THEMES = {
+  default: { name:'Indigo',  accent:'#6E7BF2', glow:'#5561D9', cyan:'#0891B2', pink:'#DB2777' },
+  emerald: { name:'Emerald', accent:'#10B981', glow:'#059669', cyan:'#0891B2', pink:'#D97706' },
+  sunset:  { name:'Sunset',  accent:'#EA580C', glow:'#C2410C', cyan:'#DC2626', pink:'#D97706' },
+  ocean:   { name:'Ocean',   accent:'#0284C7', glow:'#0369A1', cyan:'#0891B2', pink:'#4F46E5' },
+  mono:    { name:'Mono',    accent:'#475569', glow:'#334155', cyan:'#64748B', pink:'#334155' }
+};
+function applyTheme(id){
+  const t = THEMES[id] || THEMES.default;
+  const root = document.documentElement;
+  root.style.setProperty('--accent', t.accent);
+  root.style.setProperty('--accent-glow', t.glow);
+  root.style.setProperty('--cyan', t.cyan);
+  root.style.setProperty('--pink', t.pink);
+}
+async function selectTheme(id){
+  state.theme = id;
+  await persist();
+  applyTheme(id);
+  renderThemeGrid();
+}
+
+const APPEARANCES = {
+  light: {
+    name:'Light',
+    vars:{ '--bg':'#F5F6FE','--bg2':'#ECEEFB','--panel':'#FFFFFF','--panel-alt':'#F2F3FC','--panel-line':'#DEE1F3',
+      '--text':'#1E2142','--text-dim':'#5B6280','--text-faint':'#8A90AC','--danger':'#DC2626','--danger-dim':'#991B1B',
+      '--rate-color':'#B45309','--glow-opacity':'0.16' }
+  },
+  dark: {
+    name:'Dark',
+    vars:{ '--bg':'#0A0F24','--bg2':'#0D1330','--panel':'#131A38','--panel-alt':'#181F42','--panel-line':'#252D54',
+      '--text':'#F3F5FF','--text-dim':'#9BA3C7','--text-faint':'#5C6390','--danger':'#E5484D','--danger-dim':'#A6353A',
+      '--rate-color':'#FFD166','--glow-opacity':'0.28' }
+  }
+};
+function applyAppearance(mode){
+  const a = APPEARANCES[mode] || APPEARANCES.light;
+  const root = document.documentElement;
+  Object.keys(a.vars).forEach(k => root.style.setProperty(k, a.vars[k]));
+}
+async function selectAppearance(mode){
+  state.appearance = mode;
+  await persist();
+  applyAppearance(mode);
+  renderAppearanceRow();
+}
+function renderAppearanceRow(){
+  const row = document.getElementById('appearance-row');
+  if(!row) return;
+  row.innerHTML = '';
+  Object.keys(APPEARANCES).forEach(mode => {
+    const a = APPEARANCES[mode];
+    const opt = document.createElement('div');
+    opt.className = 'appearance-opt' + (state.appearance === mode ? ' sel' : '');
+    opt.onclick = () => selectAppearance(mode);
+    opt.innerHTML = `<div class="appearance-swatch" style="background:${a.vars['--bg']};border:1px solid ${a.vars['--panel-line']};"><span style="width:16px;background:${a.vars['--panel']};border:1px solid ${a.vars['--panel-line']};"></span><span style="width:16px;background:var(--accent);"></span></div><div class="appearance-opt-label">${a.name}</div>`;
+    row.appendChild(opt);
+  });
+}
+
+const BOX_PHASES = [{label:'INHALE', scale:1.15, dur:4000},{label:'HOLD', scale:1.15, dur:4000},{label:'EXHALE', scale:0.85, dur:4000},{label:'HOLD', scale:0.85, dur:4000}];
+const RELAX_478_PHASES = [{label:'INHALE', scale:1.15, dur:4000},{label:'HOLD', scale:1.15, dur:7000},{label:'EXHALE', scale:0.85, dur:8000}];
+const DEFAULT_PHASES = [{label:'INHALE', scale:1.15, dur:4000},{label:'HOLD', scale:1.15, dur:4000},{label:'EXHALE', scale:0.85, dur:6000}];
+
+const EXERCISES = [
+  { id:'urge', ico:'🌊', name:'Ride the urge', desc:'3-min breathing to outlast a craving', title:'Ride it out',
+    note:"Follow the circle. Urges peak and fall in under 3 minutes — you just have to outlast it.", phases: DEFAULT_PHASES,
+    tips:["Leave the room. Change your physical environment right now.","Cold water. Splash your face or hold ice — it interrupts the loop.","20 pushups. Physically burn the energy off.","Name it. Say out loud: \"this is an urge, it will pass.\"","Text someone. Accountability breaks the spiral faster than willpower alone."] },
+  { id:'meditate', ico:'🧘', name:'Quick reset', desc:'Calm breathing, no urge required', title:'Take a moment',
+    note:'A short breathing reset — no urge required. Just come back to center.', phases: DEFAULT_PHASES,
+    tips:["Unclench your jaw and drop your shoulders.","Notice five things you can see around you.","Let your next exhale be longer than your inhale.","There's nowhere else you need to be for the next minute.","Come back to this anytime, urge or not."] },
+  { id:'box', ico:'🔲', name:'Box breathing', desc:'4-4-4-4 pattern to steady your nerves', title:'Box breathing',
+    note:'Equal inhale, hold, exhale, hold — a technique used to stay calm under pressure.', phases: BOX_PHASES,
+    tips:["Keep each phase the same length — roughly a slow 4-count.","Breathe through the nose if you can.","Do 4-6 full rounds before checking back in with yourself.","Great before a stressful moment, not just during an urge.","If you feel lightheaded, breathe normally and try again later."] },
+  { id:'relax478', ico:'😮‍💨', name:'4-7-8 breathing', desc:'Slows your heart rate, quiets racing thoughts', title:'4-7-8 breathing',
+    note:'Inhale for 4, hold for 7, exhale for 8. Built to wind your nervous system down.', phases: RELAX_478_PHASES,
+    tips:["The long exhale is the important part — let it be slow and full.","Great right before bed or after a spike of stress.","Repeat for 4 rounds, then just breathe normally.","Don't force it — ease into the counts over a few tries.","This one's borrowed from a classic relaxation technique, not a cure-all."] }
+];
+
+let state = null;
+let breathTimer = null;
+let bubbleInterval = null;
+let currentUser = null;
+let detailIndex = 0;
+let breatheMode = 'urge';
+let selectedHabit = 'nofap';
+
+const hasClaudeStorage = (typeof window !== 'undefined') && !!window.storage;
+async function storageGet(key){
+  if(hasClaudeStorage){
+    const res = await window.storage.get(key);
+    return res.value;
+  }
+  const v = localStorage.getItem(key);
+  if(v === null) throw new Error('not found: ' + key);
+  return v;
+}
+async function storageSet(key, value){
+  if(hasClaudeStorage){ await window.storage.set(key, value); return; }
+  localStorage.setItem(key, value);
+}
+async function storageDelete(key){
+  if(hasClaudeStorage){ await window.storage.delete(key); return; }
+  localStorage.removeItem(key);
+}
+
+function simpleHash(str){ let hash=0; for(let i=0;i<str.length;i++){ hash=(hash*31+str.charCodeAt(i))|0; } return hash.toString(); }
+async function getAccounts(){ try{ const val = await storageGet('sabr-accounts'); return JSON.parse(val); }catch(e){ return {}; } }
+async function saveAccounts(accounts){ await storageSet('sabr-accounts', JSON.stringify(accounts)); }
+
+function switchAuthTab(tab){
+  document.getElementById('tab-signup').classList.toggle('active', tab === 'signup');
+  document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('auth-form-signup').style.display = tab === 'signup' ? 'block' : 'none';
+  document.getElementById('auth-form-login').style.display = tab === 'login' ? 'block' : 'none';
+  document.getElementById('signup-error').textContent = '';
+  document.getElementById('login-error').textContent = '';
+}
+
+async function doSignup(){
+  const username = document.getElementById('signup-username').value.trim();
+  const passcode = document.getElementById('signup-passcode').value;
+  const errEl = document.getElementById('signup-error');
+  if(username.length < 2){ errEl.textContent = 'Username needs at least 2 characters.'; return; }
+  if(passcode.length < 4){ errEl.textContent = 'Passcode needs at least 4 characters.'; return; }
+  const accounts = await getAccounts();
+  if(accounts[username]){ errEl.textContent = 'That username is taken. Try logging in instead.'; return; }
+  accounts[username] = simpleHash(passcode);
+  await saveAccounts(accounts);
+  await storageSet('sabr-session', JSON.stringify({username}));
+  enterApp(username);
+}
+async function doLogin(){
+  const username = document.getElementById('login-username').value.trim();
+  const passcode = document.getElementById('login-passcode').value;
+  const errEl = document.getElementById('login-error');
+  const accounts = await getAccounts();
+  if(!accounts[username]){ errEl.textContent = 'No account with that username yet. Sign up instead.'; return; }
+  if(accounts[username] !== simpleHash(passcode)){ errEl.textContent = 'Wrong passcode. Try again.'; return; }
+  await storageSet('sabr-session', JSON.stringify({username}));
+  enterApp(username);
+}
+async function logout(){
+  try{ await storageDelete('sabr-session'); }catch(e){}
+  currentUser = null;
+  document.getElementById('onboard-screen').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+  document.getElementById('login-username').value = '';
+  document.getElementById('login-passcode').value = '';
+  switchAuthTab('login');
+}
+let obHabit = 'nofap';
+function startOnboarding(){
+  document.getElementById('onboard-screen').style.display = 'flex';
+  const p = state.profile || freshProfile();
+  document.getElementById('ob-name').value = p.name || '';
+  document.getElementById('ob-age').value = p.age || '';
+  document.getElementById('ob-bday').value = p.bday || '';
+  obHabit = state.selectedHabit && state.habits[state.selectedHabit] ? state.selectedHabit : 'nofap';
+  renderObHabitGrid();
+  obShowStep(1);
+}
+function obShowStep(n){
+  document.getElementById('ob-step-profile').style.display = n === 1 ? 'block' : 'none';
+  document.getElementById('ob-step-habit').style.display = n === 2 ? 'block' : 'none';
+  document.getElementById('ob-step-plan').style.display = n === 3 ? 'block' : 'none';
+  [1,2,3].forEach(i => document.getElementById('ob-dot-' + i).classList.toggle('done', i <= n));
+}
+function obNextFromProfile(){
+  const name = document.getElementById('ob-name').value.trim();
+  const err = document.getElementById('ob-profile-error');
+  if(!name){ err.textContent = 'Tell us what to call you.'; return; }
+  err.textContent = '';
+  state.profile = {
+    name,
+    age: document.getElementById('ob-age').value,
+    bday: document.getElementById('ob-bday').value
+  };
+  persist();
+  obShowStep(2);
+}
+function obBackToProfile(){ obShowStep(1); }
+function renderObHabitGrid(){
+  const grid = document.getElementById('ob-habit-grid');
+  grid.innerHTML = '';
+  Object.keys(HABITS).forEach(id => {
+    const h = HABITS[id];
+    const card = document.createElement('div');
+    card.className = 'habit-pick-card' + (id === obHabit ? ' sel' : '');
+    card.onclick = () => { obHabit = id; renderObHabitGrid(); };
+    card.innerHTML = `<div class="habit-pick-ico">${h.ico}</div><div class="habit-pick-name">${h.name}</div>`;
+    grid.appendChild(card);
+  });
+}
+function obNextFromHabit(){
+  if(!obHabit){ document.getElementById('ob-habit-error').textContent = 'Pick one to continue.'; return; }
+  document.getElementById('ob-habit-error').textContent = '';
+  const h = HABITS[obHabit];
+  document.getElementById('ob-plan-title').textContent = 'Your plan to quit ' + h.name.toLowerCase() + '.';
+  document.getElementById('ob-plan-ico').textContent = h.ico;
+  document.getElementById('ob-plan-ico').style.background = (h.color || 'var(--accent)') + '22';
+  document.getElementById('ob-plan-ico').style.color = h.color || 'var(--accent-glow)';
+  document.getElementById('ob-plan-name').textContent = h.name;
+  document.getElementById('ob-plan-steps').innerHTML = h.rules.map((r,i) => `<li><span class="plan-num">${i+1}</span><span>${r}</span></li>`).join('');
+  obShowStep(3);
+}
+function obBackToHabit(){ obShowStep(2); }
+async function obFinish(){
+  if(!state.habits[obHabit]) state.habits[obHabit] = freshHabitState();
+  else state.habits[obHabit].active = true;
+  selectedHabit = obHabit;
+  state.selectedHabit = obHabit;
+  state.onboarded = true;
+  await persist();
+  document.getElementById('onboard-screen').style.display = 'none';
+  render();
+  renderBattles();
+}
+
+function enterApp(username){
+  currentUser = username;
+  document.getElementById('auth-screen').style.display = 'none';
+  loadState();
+}
+async function checkSession(){
+  try{
+    const val = await storageGet('sabr-session');
+    const session = JSON.parse(val);
+    const accounts = await getAccounts();
+    if(session.username && accounts[session.username]){ enterApp(session.username); return; }
+  }catch(e){}
+  const accounts = await getAccounts();
+  switchAuthTab(Object.keys(accounts).length ? 'login' : 'signup');
+}
+
+function freshHabitState(){ return { active:true, startTime: Date.now(), longestStreak:0, attempts:1, saves:0, relapses:[], pledges:[] }; }
+
+function freshProfile(){ return { name:'', age:'', bday:'' }; }
+
+async function loadState(){
+  try{
+    const val = await storageGet('sabr-state-' + currentUser);
+    state = JSON.parse(val);
+    if(!state.habits){ state.habits = { nofap: freshHabitState() }; }
+    if(!state.selectedHabit) state.selectedHabit = 'nofap';
+    selectedHabit = state.habits[state.selectedHabit] ? state.selectedHabit : 'nofap';
+    if(!state.profile) state.profile = freshProfile();
+    if(!state.theme) state.theme = 'default';
+    if(!state.appearance) state.appearance = 'light';
+    if(state.onboarded === undefined) state.onboarded = false;
+    if(!state.journal) state.journal = [];
+  }catch(e){
+    state = { habits: {}, journal: [], selectedHabit: 'nofap', profile: freshProfile(), theme:'default', appearance:'light', onboarded:false };
+    selectedHabit = 'nofap';
+    await persist();
+  }
+  applyTheme(state.theme);
+  applyAppearance(state.appearance);
+  startBubbles();
+  if(!window._tickStarted){ window._tickStarted = true; setInterval(tickTimer, 1000); }
+  if(!state.onboarded || Object.keys(state.habits).length === 0){
+    startOnboarding();
+    return;
+  }
+  document.getElementById('onboard-screen').style.display = 'none';
+  render();
+  renderBattles();
+}
+async function persist(){ try{ await storageSet('sabr-state-' + currentUser, JSON.stringify(state)); }catch(e){ console.error('save failed', e); } }
+
+function streakDaysFor(h){ return Math.max(0, Math.floor((Date.now() - h.startTime) / 86400000)); }
+function tierIndexFor(days){ let idx = 0; RANKS.forEach((r,i) => { if(days >= r.min) idx = i; }); return idx; }
+function activeHabitIds(){ return Object.keys(state.habits).filter(id => state.habits[id].active); }
+
+function tickTimer(){
+  if(!state || !currentUser) return;
+  const h = state.habits[selectedHabit];
+  if(!h) return;
+  const totalSec = Math.floor((Date.now() - h.startTime) / 1000);
+  const hh = Math.floor(totalSec / 3600) % 24;
+  const mm = Math.floor(totalSec / 60) % 60;
+  const ss = totalSec % 60;
+  const el = document.getElementById('streak-timer');
+  if(el) el.textContent = `${hh}h ${String(mm).padStart(2,'0')}m ${String(ss).padStart(2,'0')}s`;
+}
+
+function renderHabitChips(){
+  const row = document.getElementById('habit-chip-row');
+  row.innerHTML = '';
+  activeHabitIds().forEach(id => {
+    const meta = HABITS[id];
+    const h = state.habits[id];
+    const days = streakDaysFor(h);
+    const chip = document.createElement('div');
+    chip.className = 'habit-chip' + (id === selectedHabit ? ' sel' : '');
+    chip.onclick = () => { selectedHabit = id; state.selectedHabit = id; persist(); render(); };
+    chip.innerHTML = `${meta.ico} ${meta.shortName} <span class="hc-days">${days}d</span>`;
+    row.appendChild(chip);
+  });
+  const addChip = document.createElement('div');
+  addChip.className = 'habit-chip add';
+  addChip.onclick = () => showView('battles');
+  addChip.textContent = '+ Add habit';
+  row.appendChild(addChip);
+}
+
+function render(){
+  if(!state.habits[selectedHabit]){
+    const ids = activeHabitIds();
+    selectedHabit = ids.length ? ids[0] : 'nofap';
+  }
+  if(!state.habits[selectedHabit]) return;
+  const meta = HABITS[selectedHabit];
+  const h = state.habits[selectedHabit];
+  const days = streakDaysFor(h);
+  const idx = tierIndexFor(days);
+  const isNofap = selectedHabit === 'nofap';
+  const tierName = isNofap ? RANKS[idx].name : GENERIC_TIERS[idx];
+  const color = isNofap ? RANKS[idx].color : meta.color;
+  const from = isNofap ? RANKS[idx].from : meta.from;
+  const to = isNofap ? RANKS[idx].to : meta.to;
+
+  renderHabitChips();
+
+  document.getElementById('clean-label').textContent = `You've been ${meta.freeLabel} for:`;
+  document.getElementById('streak-num').textContent = days + (days === 1 ? ' day' : ' days');
+  document.getElementById('tier-name').textContent = tierName;
+  document.getElementById('tier-name').style.color = color;
+
+  const orb = document.getElementById('glass-orb');
+  orb.style.background = `conic-gradient(from 180deg, ${from}, ${color}, ${to}, ${color}, ${from})`;
+
+  document.getElementById('info-saves').textContent = h.saves;
+
+  const pct = Math.min(100, Math.round((days / 90) * 100));
+  document.getElementById('rewire-pct').textContent = pct + '%';
+  document.getElementById('rewire-fill').style.width = pct + '%';
+  document.getElementById('progress-label').textContent = isNofap ? 'Brain rewiring' : (meta.name + ' progress');
+
+  if(idx < RANKS.length - 1){
+    const nextMin = RANKS[idx+1].min;
+    const nextName = isNofap ? RANKS[idx+1].name : GENERIC_TIERS[idx+1];
+    const targetDate = new Date(Date.now() + (nextMin - days) * 86400000);
+    document.getElementById('info-next-rank').textContent = nextName;
+    document.getElementById('info-next-date').textContent = 'by ' + targetDate.toLocaleDateString(undefined, {month:'short', day:'numeric'});
+  } else {
+    document.getElementById('info-next-rank').textContent = 'Peak stage';
+    document.getElementById('info-next-date').textContent = 'reached';
+  }
+
+  tickTimer();
+  renderRanks(days, idx);
+  renderJournal();
+  document.getElementById('ranks-sub').textContent = `tap any stage to preview it — showing ${meta.name}`;
+}
+
+function renderRanks(days, currentIdx){
+  const isNofap = selectedHabit === 'nofap';
+  const meta = HABITS[selectedHabit];
+  const list = document.getElementById('rank-list');
+  list.innerHTML = '';
+  RANKS.forEach((r, i) => {
+    const unlocked = days >= r.min;
+    const isCurrent = i === currentIdx;
+    const name = isNofap ? r.name : GENERIC_TIERS[i];
+    const color = isNofap ? r.color : meta.color;
+    const div = document.createElement('div');
+    div.className = 'rank-row' + (unlocked ? ' unlocked' : '') + (isCurrent ? ' current' : '');
+    div.onclick = () => openRankDetail(i);
+    if(unlocked){ div.style.borderColor = color + '88'; }
+    if(isCurrent){ div.style.boxShadow = `0 0 16px ${color}33`; }
+    div.innerHTML = `<div class="rank-badge" style="${unlocked ? `background:${color};color:#04101F;` : ''}">${i+1}</div><div class="rank-info"><b style="${unlocked ? `color:${color};` : ''}">${name}</b><span>${isNofap ? r.sub + ' · ' : ''}day ${r.min}+</span></div>`;
+    list.appendChild(div);
+  });
+}
+
+function openRankDetail(i){ detailIndex = i; renderRankDetail(); showView('rank-detail'); }
+function renderRankDetail(){
+  const isNofap = selectedHabit === 'nofap';
+  const meta = HABITS[selectedHabit];
+  const h = state.habits[selectedHabit];
+  const r = RANKS[detailIndex];
+  const days = streakDaysFor(h);
+  const unlocked = days >= r.min;
+  const isCurrent = tierIndexFor(days) === detailIndex;
+  const name = isNofap ? r.name : GENERIC_TIERS[detailIndex];
+  const color = isNofap ? r.color : meta.color;
+  const from = isNofap ? r.from : meta.from;
+  const to = isNofap ? r.to : meta.to;
+
+  const orb = document.getElementById('detail-orb');
+  orb.style.background = `conic-gradient(from 180deg, ${from}, ${color}, ${to}, ${color}, ${from})`;
+  orb.style.opacity = unlocked ? '1' : '0.4';
+
+  document.getElementById('detail-name').textContent = name.toUpperCase();
+  document.getElementById('detail-name').style.color = color;
+  document.getElementById('detail-sub').textContent = (isNofap ? r.sub + ' · ' : '') + 'day ' + r.min + '+';
+
+  const statusEl = document.getElementById('detail-status');
+  if(isCurrent){ statusEl.textContent = 'this is you right now'; statusEl.style.background = color + '33'; statusEl.style.color = color; }
+  else if(unlocked){ statusEl.textContent = 'already reached'; statusEl.style.background = 'var(--panel-alt)'; statusEl.style.color = 'var(--text-dim)'; }
+  else { statusEl.textContent = `${r.min - days} days to unlock`; statusEl.style.background = 'var(--panel-alt)'; statusEl.style.color = 'var(--text-faint)'; }
+
+  document.getElementById('rd-prev').disabled = detailIndex === 0;
+  document.getElementById('rd-next').disabled = detailIndex === RANKS.length - 1;
+}
+function detailPrev(){ if(detailIndex > 0){ detailIndex--; renderRankDetail(); } }
+function detailNext(){ if(detailIndex < RANKS.length - 1){ detailIndex++; renderRankDetail(); } }
+
+function renderJournal(){
+  const list = document.getElementById('journal-list');
+  list.innerHTML = '';
+  const moodEmoji = {1:'😖',2:'😕',3:'😐',4:'🙂',5:'😤'};
+  [...state.journal].reverse().forEach(entry => {
+    const div = document.createElement('div');
+    div.className = 'entry';
+    const d = new Date(entry.date);
+    div.innerHTML = `<div class="entry-top"><span>${moodEmoji[entry.mood] || ''} ${d.toLocaleDateString()}</span></div><div class="entry-note">${entry.note ? escapeHtml(entry.note) : '<span style="color:var(--text-faint)">no note</span>'}</div>`;
+    list.appendChild(div);
+  });
+}
+function escapeHtml(str){ const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+
+function initialsFor(name){
+  if(!name) return '?';
+  return name.trim().split(/\s+/).slice(0,2).map(w => w[0].toUpperCase()).join('');
+}
+function ageFromBday(bday){
+  if(!bday) return null;
+  const b = new Date(bday);
+  if(isNaN(b)) return null;
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  const m = now.getMonth() - b.getMonth();
+  if(m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+  return age;
+}
+
+function renderSettings(){
+  if(!state) return;
+  const p = state.profile || freshProfile();
+  document.getElementById('settings-avatar').textContent = initialsFor(p.name);
+  document.getElementById('settings-name').textContent = p.name || 'Add your name';
+  const derivedAge = p.age || ageFromBday(p.bday);
+  const metaBits = [];
+  if(derivedAge) metaBits.push(derivedAge + ' yrs');
+  if(p.bday){ const d = new Date(p.bday); if(!isNaN(d)) metaBits.push(d.toLocaleDateString(undefined,{month:'short', day:'numeric'})); }
+  document.getElementById('settings-meta').textContent = metaBits.length ? metaBits.join(' · ') : 'tap ✎ to complete your profile';
+
+  const activeIds = activeHabitIds();
+  let totalSaves = 0, longest = 0;
+  activeIds.forEach(id => {
+    const h = state.habits[id];
+    totalSaves += h.saves;
+    longest = Math.max(longest, h.longestStreak, streakDaysFor(h));
+  });
+  const statGrid = document.getElementById('settings-stat-grid');
+  statGrid.innerHTML = `
+    <div class="settings-stat"><b>${activeIds.length}</b><span>Habits tracked</span></div>
+    <div class="settings-stat"><b>${totalSaves}</b><span>Urges beaten</span></div>
+    <div class="settings-stat"><b>${longest}</b><span>Best streak</span></div>
+  `;
+
+  renderThemeGrid();
+  renderExerciseList();
+  renderAppearanceRow();
+}
+
+function renderThemeGrid(){
+  const grid = document.getElementById('theme-grid');
+  grid.innerHTML = '';
+  Object.keys(THEMES).forEach(id => {
+    const t = THEMES[id];
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="theme-swatch ${state.theme === id ? 'sel' : ''}" style="background:linear-gradient(135deg, ${t.accent}, ${t.pink})" onclick="selectTheme('${id}')"></div><div class="theme-name">${t.name}</div>`;
+    grid.appendChild(wrap);
+  });
+}
+
+function renderExerciseList(){
+  const list = document.getElementById('exercise-list');
+  list.innerHTML = '';
+  EXERCISES.forEach(ex => {
+    const row = document.createElement('div');
+    row.className = 'exercise-row';
+    row.onclick = () => openBreathe(ex.id, 'settings');
+    row.innerHTML = `<div class="exercise-ico">${ex.ico}</div><div class="exercise-info"><b>${ex.name}</b><span>${ex.desc}</span></div><div class="exercise-arrow">›</div>`;
+    list.appendChild(row);
+  });
+}
+
+function openProfileEdit(){
+  const p = state.profile || freshProfile();
+  document.getElementById('profile-edit-name').value = p.name || '';
+  document.getElementById('profile-edit-age').value = p.age || '';
+  document.getElementById('profile-edit-bday').value = p.bday || '';
+  document.getElementById('profile-edit-error').textContent = '';
+  document.getElementById('modal-profile').classList.add('show');
+}
+async function saveProfileEdit(){
+  const name = document.getElementById('profile-edit-name').value.trim();
+  const age = document.getElementById('profile-edit-age').value;
+  const bday = document.getElementById('profile-edit-bday').value;
+  if(!name){ document.getElementById('profile-edit-error').textContent = 'Name can\'t be empty.'; return; }
+  state.profile = { name, age, bday };
+  await persist();
+  closeModal();
+  renderSettings();
+}
+
+function showView(name){
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  const navBtn = document.querySelector(`.nav-btn[data-view="${name}"]`);
+  if(navBtn) navBtn.classList.add('active');
+  stopBreathing();
+  if(name === 'settings') renderSettings();
+  if(name === 'battles') renderBattles();
+}
+
+function onPanicClick(){
+  try{ if(navigator.vibrate) navigator.vibrate([80,40,80,40,120]); }catch(e){}
+  const meta = HABITS[selectedHabit];
+  document.getElementById('panic-headline').textContent = `You made a promise to yourself not to ${meta.promiseVerb}.`;
+  const effectsEl = document.getElementById('panic-effects');
+  effectsEl.innerHTML = meta.risks.map(r => `<div class="effect-row"><div class="effect-ico">${r.ico}</div><div><b>${r.title}</b><span>${r.desc}</span></div></div>`).join('');
+  showView('panic');
+}
+
+let breatheReturnView = 'dashboard';
+function openBreathe(mode, returnView){
+  breatheMode = mode;
+  breatheReturnView = returnView || (mode === 'meditate' ? 'dashboard' : (mode === 'urge' ? 'dashboard' : 'settings'));
+  const ex = EXERCISES.find(e => e.id === mode) || EXERCISES[0];
+  const title = document.getElementById('breathe-title');
+  const note = document.getElementById('breathe-note');
+  const actions = document.getElementById('breathe-actions');
+  const tipsEl = document.getElementById('breathe-tips');
+  title.textContent = ex.title;
+  note.textContent = ex.note;
+  tipsEl.innerHTML = ex.tips.map(t => {
+    const idx = t.indexOf('. ');
+    if(idx === -1) return `<li>${t}</li>`;
+    return `<li><b>${t.slice(0, idx+1)}</b>${t.slice(idx+1)}</li>`;
+  }).join('');
+  if(mode === 'urge'){
+    actions.innerHTML = "<button class=\"btn btn-primary\" onclick=\"logSave()\">I held on</button><button class=\"btn btn-danger\" onclick=\"openModal('relapse')\">I gave in</button>";
+  } else {
+    actions.innerHTML = "<button class=\"btn btn-primary\" style=\"flex:none;width:100%;\" onclick=\"showView('" + breatheReturnView + "')\">Done</button>";
+  }
+  showView('breathe');
+  startBreathing(ex.phases);
+}
+function closeBreathe(){ showView(breatheMode === 'urge' ? 'panic' : breatheReturnView); }
+
+function startBreathing(phases){
+  const circle = document.getElementById('breath-circle');
+  const seq = phases || DEFAULT_PHASES;
+  let phase = 0;
+  function next(){
+    const p = seq[phase % seq.length];
+    circle.textContent = p.label;
+    circle.style.transitionDuration = (p.dur/1000) + 's';
+    circle.style.transform = `scale(${p.scale})`;
+    phase++;
+    breathTimer = setTimeout(next, p.dur);
+  }
+  next();
+}
+function stopBreathing(){
+  if(breathTimer) clearTimeout(breathTimer);
+  const circle = document.getElementById('breath-circle');
+  if(circle){ circle.style.transform = 'scale(1)'; circle.textContent = 'BREATHE'; }
+}
+
+async function logSave(){
+  try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){}
+  state.habits[selectedHabit].saves++;
+  await persist();
+  render();
+  showView('dashboard');
+}
+
+function openModal(name){
+  if(name === 'pledge'){ document.getElementById('pledge-modal-text').textContent = HABITS[selectedHabit].pledgeText; }
+  if(name === 'relapse'){ document.getElementById('relapse-modal-text').textContent = "Giving in isn't the end of the run — it's data. Your streak resets, but your longest streak and history stay. Want to jot down what led to it?"; }
+  document.getElementById('modal-' + name).classList.add('show');
+}
+function closeModal(){
+  document.querySelectorAll('.modal-bg').forEach(m => m.classList.remove('show'));
+  const rn = document.getElementById('relapse-note'); if(rn) rn.value = '';
+}
+
+async function confirmPledge(){
+  state.habits[selectedHabit].pledges.push(Date.now());
+  await persist();
+  closeModal();
+}
+async function confirmRelapse(){
+  const h = state.habits[selectedHabit];
+  const days = streakDaysFor(h);
+  h.longestStreak = Math.max(h.longestStreak, days);
+  h.relapses.push({date: Date.now(), days, note: document.getElementById('relapse-note').value});
+  h.attempts++;
+  h.startTime = Date.now();
+  await persist();
+  closeModal();
+  render();
+  showView('dashboard');
+}
+
+let selectedMood = null;
+document.getElementById('mood-row').addEventListener('click', (e) => {
+  const btn = e.target.closest('.mood-btn');
+  if(!btn) return;
+  document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('sel'));
+  btn.classList.add('sel');
+  selectedMood = parseInt(btn.dataset.mood);
+});
+async function saveJournal(){
+  const note = document.getElementById('journal-note').value.trim();
+  if(!note && !selectedMood) return;
+  state.journal.push({date: Date.now(), mood: selectedMood, note});
+  await persist();
+  document.getElementById('journal-note').value = '';
+  document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('sel'));
+  selectedMood = null;
+  renderJournal();
+}
+
+function renderBattles(){
+  const list = document.getElementById('battle-list');
+  list.innerHTML = '';
+  BATTLE_IDS.forEach((id) => {
+    const b = HABITS[id];
+    const active = !!(state.habits[id] && state.habits[id].active);
+    const days = active ? streakDaysFor(state.habits[id]) : 0;
+    const card = document.createElement('div');
+    card.className = 'battle-card';
+    const rulesHtml = b.rules.map(r => `<li style="--dot:${b.color}">${r}</li>`).join('');
+    const trackBtnHtml = active
+      ? `<button class="battle-track-btn" style="background:${b.color}22;color:${b.color};" onclick="event.stopPropagation(); viewHabit('${id}')">View progress · ${days}d →</button>`
+      : `<button class="battle-track-btn" style="background:${b.color};color:#0A0F24;" onclick="event.stopPropagation(); activateHabit('${id}')">Track this habit</button>`;
+    card.innerHTML = `
+      <div class="battle-head" onclick="toggleBattle('${id}')">
+        <div class="battle-ico" style="background:${b.color}22;color:${b.color};">${b.ico}</div>
+        <div class="battle-title"><b>${b.name}</b><span>${active ? days + ' days tracked' : 'not tracked yet'}</span></div>
+        <div class="battle-chev">▾</div>
+      </div>
+      <div class="battle-body"><ul>${rulesHtml}</ul><div class="battle-cta-row">${trackBtnHtml}</div></div>
+    `;
+    list.appendChild(card);
+  });
+}
+function toggleBattle(id){
+  document.querySelectorAll('.battle-card').forEach(c => {
+    if(c.querySelector('.battle-title b').textContent === HABITS[id].name){ c.classList.toggle('open'); }
+  });
+}
+async function activateHabit(id){
+  if(!state.habits[id]) state.habits[id] = freshHabitState();
+  else state.habits[id].active = true;
+  selectedHabit = id;
+  state.selectedHabit = id;
+  await persist();
+  render();
+  showView('dashboard');
+}
+function viewHabit(id){
+  selectedHabit = id;
+  state.selectedHabit = id;
+  persist();
+  render();
+  showView('dashboard');
+}
+
+function startBubbles(){
+  const container = document.getElementById('bg-anim');
+  function spawn(){
+    const b = document.createElement('div');
+    const size = 6 + Math.random() * 14;
+    b.className = 'bubble';
+    b.style.width = size + 'px';
+    b.style.height = size + 'px';
+    b.style.left = (Math.random() * 100) + '%';
+    b.style.animationDuration = (8 + Math.random() * 10) + 's';
+    container.appendChild(b);
+    setTimeout(() => b.remove(), 20000);
+  }
+  for(let i=0;i<6;i++) setTimeout(spawn, i * 800);
+  bubbleInterval = setInterval(spawn, 1800);
+}
+
+checkSession();
+setInterval(() => { if(currentUser) render(); }, 60000);
+
+/* ---------------- AI Coach ---------------- */
+let chatHistory = [];
+let chatBusy = false;
+
+// URL of your Flask backend's chat endpoint. If the HTML is served from the
+// same origin as the backend, a relative path like '/api/chat' works as-is.
+// If frontend and backend are hosted separately, replace with the full URL,
+// e.g. 'https://your-backend.onrender.com/api/chat'.
+const CHAT_API_URL = '/api/chat';
+
+function buildChatSystemPrompt(){
+  if(!state || !currentUser){
+    return "You are Coach, a supportive assistant inside the SABR habit-quitting app. Be warm, practical, and concise.";
+  }
+  const lines = [];
+  activeHabitIds().forEach(id => {
+    const meta = HABITS[id];
+    const h = state.habits[id];
+    const days = streakDaysFor(h);
+    lines.push(`${meta.name}: day ${days} of current streak, longest streak ${Math.max(h.longestStreak, days)} days, ${h.saves} urges resisted, ${h.attempts} total attempts.`);
+  });
+  return `You are Coach, a supportive, no-nonsense assistant inside SABR, a habit-quitting app. The user is currently tracking these habits:\n${lines.join('\n')}\nCurrently viewing: ${HABITS[selectedHabit].name}.\nBe warm, practical, and concise (usually 2-5 sentences unless they ask for more detail). You can answer general knowledge questions too, not just habit-related ones. Never be preachy or shame the user. If they mention wanting to relapse or having a hard time, be genuinely supportive and suggest concrete coping actions, not lectures.`;
+}
+
+function openChat(){
+  document.getElementById('chat-view').style.display = 'flex';
+  document.getElementById('chat-fab').style.display = 'none';
+  const label = document.getElementById('chat-context-label');
+  label.textContent = state && currentUser ? `knows your ${HABITS[selectedHabit].name} progress` : 'here for whatever you need';
+  if(chatHistory.length === 0){
+    renderChatSuggestions();
+    addChatBubble('assistant', "Hey, I'm your coach. Ask me anything — how you're doing, tips for a tough moment, or just something totally unrelated. What's up?");
+  }
+}
+function closeChat(){
+  document.getElementById('chat-view').style.display = 'none';
+  document.getElementById('chat-fab').style.display = 'flex';
+}
+
+function renderChatSuggestions(){
+  const row = document.getElementById('chat-suggest-row');
+  const prompts = [
+    "How am I doing so far?",
+    "I'm having a hard moment right now",
+    "Give me a tip for tonight",
+    "Explain why urges feel so strong"
+  ];
+  row.innerHTML = '';
+  prompts.forEach(p => {
+    const chip = document.createElement('div');
+    chip.className = 'chat-suggest';
+    chip.textContent = p;
+    chip.onclick = () => { document.getElementById('chat-input').value = p; sendChatMessage(); };
+    row.appendChild(chip);
+  });
+}
+
+function addChatBubble(role, text){
+  const container = document.getElementById('chat-messages');
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble ' + role;
+  bubble.textContent = text;
+  container.appendChild(bubble);
+  container.scrollTop = container.scrollHeight;
+}
+
+function handleChatKey(e){
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendChatMessage(); }
+}
+
+async function sendChatMessage(){
+  if(chatBusy) return;
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  document.getElementById('chat-suggest-row').innerHTML = '';
+  addChatBubble('user', text);
+  chatHistory.push({role:'user', content: text});
+
+  const container = document.getElementById('chat-messages');
+  const typing = document.createElement('div');
+  typing.className = 'chat-bubble typing';
+  typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+  container.appendChild(typing);
+  container.scrollTop = container.scrollHeight;
+
+  chatBusy = true;
+  document.getElementById('chat-send-btn').disabled = true;
+
+  try{
+    const response = await fetch(CHAT_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system: buildChatSystemPrompt(),
+        messages: chatHistory
+      })
+    });
+    if(!response.ok){
+      throw new Error('Backend returned ' + response.status);
+    }
+    const data = await response.json();
+    const replyText = (data.reply || "Sorry, I didn't catch that — mind trying again?").trim();
+    typing.remove();
+    addChatBubble('assistant', replyText);
+    chatHistory.push({role:'assistant', content: replyText});
+  }catch(err){
+    typing.remove();
+    addChatBubble('assistant', "Something went wrong reaching the coach. Make sure the backend server is running, then give it another try.");
+    console.error('chat error', err);
+  }finally{
+    chatBusy = false;
+    document.getElementById('chat-send-btn').disabled = false;
+  }
+}
+</script>
+</body>
+</html>
